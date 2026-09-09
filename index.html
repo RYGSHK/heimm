@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Auto Nester — by RYG</title>
+<style>
+  :root{
+    --ink:#e8ecef;
+    --paper:#10161c;
+    --panel:#161f27;
+    --panel-2:#1c2731;
+    --line:#2a3742;
+    --grid:#1e2a34;
+    --blue:#3a8fd6;
+    --amber:#e08a2e;
+    --amber-dim:#7a5626;
+    --ok:#4caf7d;
+    --warn:#d9634a;
+    --muted:#7d8b96;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:
+      linear-gradient(var(--grid) 1px, transparent 1px) 0 0/24px 24px,
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0/24px 24px,
+      var(--paper);
+    color:var(--ink);
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    min-height:100vh;
+    padding:28px 16px 60px;
+  }
+  .wrap{max-width:920px;margin:0 auto;}
+  header{
+    border-bottom:2px solid var(--amber-dim);
+    padding-bottom:16px;
+    margin-bottom:22px;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+  h1{
+    margin:0;
+    font-size:1.7rem;
+    font-weight:700;
+    letter-spacing:.2px;
+  }
+  h1 span{color:var(--amber);}
+  .tag{
+    font-size:.8rem;
+    color:var(--muted);
+    font-family: 'Consolas', 'SF Mono', monospace;
+  }
+  .subtitle{font-size:.85rem;color:var(--muted);margin-top:4px;}
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:3px;
+    padding:20px;
+    margin-bottom:18px;
+  }
+  .panel h2{
+    margin:0 0 16px;
+    font-size:.95rem;
+    color:var(--amber);
+    font-weight:600;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .panel h2::before{
+    content:"";
+    width:6px;height:6px;
+    background:var(--amber);
+    display:inline-block;
+  }
+
+  .grid-inputs{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+    gap:16px;
+  }
+  label{
+    display:block;
+    font-size:.75rem;
+    color:var(--muted);
+    margin-bottom:6px;
+  }
+  input[type=number]{
+    width:100%;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    color:var(--ink);
+    font-size:1rem;
+    padding:9px 10px;
+    border-radius:3px;
+    font-family:'Consolas','SF Mono',monospace;
+  }
+  input[type=number]:focus{outline:1px solid var(--blue);border-color:var(--blue);}
+
+  .toggle-row{display:flex;gap:0;border:1px solid var(--line);border-radius:3px;overflow:hidden;}
+  .toggle-row button{
+    flex:1;
+    background:var(--panel-2);
+    border:none;
+    color:var(--muted);
+    padding:9px 0;
+    font-family:'Consolas','SF Mono',monospace;
+    font-size:.95rem;
+    cursor:pointer;
+  }
+  .toggle-row button.active{background:var(--blue);color:#0c1218;font-weight:700;}
+  .toggle-row button:not(:last-child){border-right:1px solid var(--line);}
+
+  .field{margin-bottom:0;}
+
+  .offset-static{
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    color:var(--muted);
+    font-size:1rem;
+    padding:9px 10px;
+    border-radius:3px;
+    font-family:'Consolas','SF Mono',monospace;
+  }
+
+  .results{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:14px;
+    margin-bottom:6px;
+  }
+  .stat{
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-left:3px solid var(--blue);
+    padding:12px 14px;
+    border-radius:2px;
+  }
+  .stat.hi{border-left-color:var(--amber);}
+  .stat.ex{border-left-color:var(--ok);}
+  .stat .n{font-size:1.5rem;font-weight:700;font-family:'Consolas','SF Mono',monospace;}
+  .stat .l{font-size:.72rem;color:var(--muted);margin-top:2px;}
+
+  .warn-box{
+    background:rgba(217,99,74,.12);
+    border:1px solid var(--warn);
+    color:#f0b3a6;
+    padding:12px 14px;
+    border-radius:3px;
+    font-size:.9rem;
+  }
+
+  .sheet-block{margin-bottom:22px;}
+  .sheet-block h3{
+    font-size:.82rem;
+    color:var(--ink);
+    margin:0 0 8px;
+    display:flex;
+    justify-content:space-between;
+    font-family:'Consolas','SF Mono',monospace;
+  }
+  .sheet-block h3 .q{color:var(--amber);}
+  svg{width:100%;height:auto;display:block;background:var(--panel-2);border:1px solid var(--line);border-radius:3px;}
+
+  .legend{display:flex;gap:18px;margin-top:8px;font-size:.75rem;color:var(--muted);flex-wrap:wrap;}
+  .legend span{display:inline-flex;align-items:center;gap:6px;}
+  .swatch{width:12px;height:12px;display:inline-block;border-radius:2px;}
+
+  footer{text-align:center;color:var(--muted);font-size:.72rem;margin-top:30px;}
+
+  @media (max-width:520px){
+    h1{font-size:1.35rem;}
+    .panel{padding:16px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <h1>Auto <span>Nester</span></h1>
+      <div class="subtitle">by RYG — sheet fill layout for a single part size</div>
+    </div>
+    <div class="tag">SHEET 96&quot; × 48&quot; · 2440 × 1220mm</div>
+  </header>
+
+  <div class="panel">
+    <h2>Part &amp; Spacing</h2>
+    <div class="grid-inputs">
+      <div class="field">
+        <label for="partX">Part X (mm)</label>
+        <input type="number" id="partX" value="300" min="1" step="0.1">
+      </div>
+      <div class="field">
+        <label for="partY">Part Y (mm)</label>
+        <input type="number" id="partY" value="200" min="1" step="0.1">
+      </div>
+      <div class="field">
+        <label for="qty">Quantity</label>
+        <input type="number" id="qty" value="20" min="1" step="1">
+      </div>
+      <div class="field">
+        <label>Spacing X</label>
+        <div class="toggle-row" id="spacingXToggle">
+          <button data-val="2.5" class="active">2.5mm</button>
+          <button data-val="7.5">7.5mm</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Spacing Y</label>
+        <div class="toggle-row" id="spacingYToggle">
+          <button data-val="2.5" class="active">2.5mm</button>
+          <button data-val="7.5">7.5mm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Sheet Offsets</h2>
+    <div class="grid-inputs">
+      <div class="field">
+        <label>Top</label>
+        <div class="offset-static">10mm fixed</div>
+      </div>
+      <div class="field">
+        <label>Left</label>
+        <div class="offset-static">10mm fixed</div>
+      </div>
+      <div class="field">
+        <label>Right</label>
+        <div class="offset-static">10mm fixed</div>
+      </div>
+      <div class="field">
+        <label>Bottom</label>
+        <div class="toggle-row" id="offsetBottomToggle">
+          <button data-val="50" class="active">50mm</button>
+          <button data-val="10">10mm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="resultsPanel">
+    <h2>Result</h2>
+    <div id="warnArea"></div>
+    <div class="results" id="statsArea"></div>
+  </div>
+
+  <div class="panel" id="diagramPanel">
+    <h2>Nesting Layout</h2>
+    <div id="diagramArea"></div>
+  </div>
+
+  <footer>Auto Nester · quarter-sheet reference divides the 2440mm length into 4 × 610mm strips · 10mm fixed offset on top/left/right, bottom offset selectable · leftover space is filled with whole parts only (best-fit orientation) at a fixed 7.5mm gap</footer>
+</div>
+
+<script>
+const SHEET_W = 2440, SHEET_H = 1220, QUARTER_W = SHEET_W/4;
+const OFFSET_TOP = 10, OFFSET_LEFT = 10, OFFSET_RIGHT = 10;
+const LEFTOVER_GAP = 7.5;
+
+const state = { spacingX: 2.5, spacingY: 2.5, offsetBottom: 50 };
+
+document.querySelectorAll('#spacingXToggle button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('#spacingXToggle button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    state.spacingX = parseFloat(b.dataset.val);
+    recalc();
+  });
+});
+document.querySelectorAll('#spacingYToggle button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('#spacingYToggle button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    state.spacingY = parseFloat(b.dataset.val);
+    recalc();
+  });
+});
+document.querySelectorAll('#offsetBottomToggle button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('#offsetBottomToggle button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    state.offsetBottom = parseFloat(b.dataset.val);
+    recalc();
+  });
+});
+['partX','partY','qty'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', recalc);
+});
+
+// Fit a single orientation part (w x h) into a fieldW x fieldH area with a uniform gap.
+function orientationFit(fieldW, fieldH, w, h, gapX, gapY){
+  const cellW = w+gapX, cellH = h+gapY;
+  const cols = Math.max(0, Math.floor((fieldW+gapX)/cellW));
+  const rows = Math.max(0, Math.floor((fieldH+gapY)/cellH));
+  return {cols, rows, cellW, cellH, w, h};
+}
+
+// Every physical piece cut from stock (a full sheet or a quarter-sheet strip)
+// gets its own 10mm top/left/right offset plus the selected bottom offset.
+function usableDims(pieceW, pieceH, offsetBottom){
+  return {
+    w: Math.max(0, pieceW - OFFSET_LEFT - OFFSET_RIGHT),
+    h: Math.max(0, pieceH - OFFSET_TOP - offsetBottom)
+  };
+}
+
+// Pack a usable field: primary grid, and each leftover strip (to the right of
+// the primary grid, and above it), independently use whichever orientation
+// (normal / rotated — i.e. w and h swapped) fits more WHOLE parts — orientationFit's
+// floor() means a part is only placed if it fits completely, never cut — at a
+// fixed 7.5mm gap for the leftover strips.
+function packSheet(fieldW, fieldH, partW, partH, gapX, gapY){
+  const normal = orientationFit(fieldW, fieldH, partW, partH, gapX, gapY);
+  const rotated = orientationFit(fieldW, fieldH, partH, partW, gapX, gapY);
+  const normalFits = normal.cols*normal.rows;
+  const rotatedFits = rotated.cols*rotated.rows;
+
+  let primary, primaryRotated;
+  if(rotatedFits > normalFits){ primary = rotated; primaryRotated = true; }
+  else { primary = normal; primaryRotated = false; }
+  const primaryFits = primary.cols*primary.rows;
+
+  const usedW = primaryFits>0 ? (primary.cols*primary.cellW - gapX) : 0;
+  const usedH = primaryFits>0 ? (primary.rows*primary.cellH - gapY) : 0;
+  const leftoverW = Math.max(0, fieldW - usedW);
+  const leftoverH = Math.max(0, fieldH - usedH);
+
+  const rightNormal = orientationFit(leftoverW, fieldH, partW, partH, LEFTOVER_GAP, LEFTOVER_GAP);
+  const rightRotated = orientationFit(leftoverW, fieldH, partH, partW, LEFTOVER_GAP, LEFTOVER_GAP);
+  const right = (rightRotated.cols*rightRotated.rows > rightNormal.cols*rightNormal.rows) ? rightRotated : rightNormal;
+  const rightFits = right.cols*right.rows;
+
+  const topNormal = orientationFit(usedW, leftoverH, partW, partH, LEFTOVER_GAP, LEFTOVER_GAP);
+  const topRotated = orientationFit(usedW, leftoverH, partH, partW, LEFTOVER_GAP, LEFTOVER_GAP);
+  const top = (topRotated.cols*topRotated.rows > topNormal.cols*topNormal.rows) ? topRotated : topNormal;
+  const topFits = top.cols*top.rows;
+
+  return {
+    fits: primaryFits + rightFits + topFits,
+    primary: {...primary, rotated:primaryRotated, fits:primaryFits, usedW, usedH},
+    right: {...right, fits:rightFits},
+    top: {...top, fits:topFits}
+  };
+}
+
+function calc(partW, partH, gapX, gapY, qty, offsetBottom){
+  const fullUsable = usableDims(SHEET_W, SHEET_H, offsetBottom);
+  const full = packSheet(fullUsable.w, fullUsable.h, partW, partH, gapX, gapY);
+  const perFull = full.fits;
+  if(perFull===0) return {error:true};
+  function quartersFor(n){
+    for(let k=1;k<=4;k++){
+      const u = usableDims(k*QUARTER_W, SHEET_H, offsetBottom);
+      const r = packSheet(u.w, u.h, partW, partH, gapX, gapY);
+      if(r.fits>=n) return {k, r};
+    }
+    return {k:4, r: full};
+  }
+  const fullSheets = Math.floor(qty/perFull);
+  const remainder = qty % perFull;
+  let totalQuarters, sheetsUsed, lastPartial;
+  if(remainder===0){
+    totalQuarters = fullSheets*4;
+    sheetsUsed = fullSheets;
+    lastPartial = null;
+  } else {
+    const q = quartersFor(remainder);
+    totalQuarters = fullSheets*4 + q.k;
+    sheetsUsed = fullSheets+1;
+    lastPartial = {qty:remainder, quarters:q.k, pack:q.r};
+  }
+  return {perFull, full, fullSheets, remainder, totalQuarters, sheetsUsed, lastPartial};
+}
+
+function drawSheet(pieceW, pieceH, offsetBottom, pack, fillCount, opts){
+  const vbW=600, pad=10;
+  const scale = (vbW-2*pad)/SHEET_W;
+  const vbH = SHEET_H*scale + 2*pad;
+
+  let rects='';
+  let n=0;
+
+  function place(xField, yField, w, h, color){
+    if(n>=fillCount) return;
+    const physX = OFFSET_LEFT + xField;
+    const physY = offsetBottom + yField;
+    const sx = pad + physX*scale;
+    const sy = pad + (pieceH - physY - h)*scale;
+    rects += `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${(w*scale).toFixed(1)}" height="${(h*scale).toFixed(1)}" fill="${color}" fill-opacity="0.85" stroke="#0c1218" stroke-width="1"/>`;
+    n++;
+  }
+
+  const P = pack.primary;
+  outerPrimary:
+  for(let r=0;r<P.rows;r++){
+    for(let c=0;c<P.cols;c++){
+      if(n>=fillCount) break outerPrimary;
+      place(c*P.cellW, r*P.cellH, P.w, P.h, '#e08a2e');
+    }
+  }
+
+  const R = pack.right;
+  if(n<fillCount && R.cols>0 && R.rows>0){
+    outerRight:
+    for(let r=0;r<R.rows;r++){
+      for(let c=0;c<R.cols;c++){
+        if(n>=fillCount) break outerRight;
+        place(P.usedW + c*R.cellW, r*R.cellH, R.w, R.h, '#4caf7d');
+      }
+    }
+  }
+
+  const T = pack.top;
+  if(n<fillCount && T.cols>0 && T.rows>0){
+    outerTop:
+    for(let r=0;r<T.rows;r++){
+      for(let c=0;c<T.cols;c++){
+        if(n>=fillCount) break outerTop;
+        place(c*T.cellW, P.usedH + r*T.cellH, T.w, T.h, '#4caf7d');
+      }
+    }
+  }
+
+  // physical piece outline
+  const sw = pieceW*scale, sh = pieceH*scale;
+  let svg = `<svg viewBox="0 0 ${vbW} ${vbH.toFixed(1)}" xmlns="http://www.w3.org/2000/svg">`;
+  svg += `<rect x="${pad}" y="${pad}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="none" stroke="#3a8fd6" stroke-width="1.5"/>`;
+
+  // usable/offset boundary
+  const usableW = pieceW - OFFSET_LEFT - OFFSET_RIGHT;
+  const usableH = pieceH - OFFSET_TOP - offsetBottom;
+  const ux = pad + OFFSET_LEFT*scale, uy = pad + OFFSET_TOP*scale;
+  const uw = Math.max(0,usableW)*scale, uh = Math.max(0,usableH)*scale;
+  svg += `<rect x="${ux.toFixed(1)}" y="${uy.toFixed(1)}" width="${uw.toFixed(1)}" height="${uh.toFixed(1)}" fill="none" stroke="#7d8b96" stroke-width="1" stroke-dasharray="3,3"/>`;
+
+  // quarter divider lines across full sheet width reference (only show dividers within field)
+  if(opts.showQuarterLines){
+    for(let k=1;k<4;k++){
+      const qx = pad + k*QUARTER_W*scale;
+      if(qx <= pad+sw+0.5){
+        svg += `<line x1="${qx.toFixed(1)}" y1="${pad}" x2="${qx.toFixed(1)}" y2="${(pad+sh).toFixed(1)}" stroke="#7d8b96" stroke-width="1" stroke-dasharray="4,4"/>`;
+      }
+    }
+  }
+
+  svg += rects;
+  svg += `</svg>`;
+  return svg;
+}
+
+function recalc(){
+  const partX = parseFloat(document.getElementById('partX').value)||0;
+  const partY = parseFloat(document.getElementById('partY').value)||0;
+  const qty = parseInt(document.getElementById('qty').value)||0;
+  const {spacingX, spacingY, offsetBottom} = state;
+
+  const warnArea = document.getElementById('warnArea');
+  const statsArea = document.getElementById('statsArea');
+  const diagramArea = document.getElementById('diagramArea');
+
+  if(partX<=0 || partY<=0 || qty<=0){
+    warnArea.innerHTML = `<div class="warn-box">Enter a part X, Y, and quantity greater than zero.</div>`;
+    statsArea.innerHTML=''; diagramArea.innerHTML='';
+    return;
+  }
+
+  const res = calc(partX, partY, spacingX, spacingY, qty, offsetBottom);
+
+  if(res.error){
+    warnArea.innerHTML = `<div class="warn-box">This part does not fit within the usable area (${SHEET_W}×${SHEET_H}mm sheet minus 10mm top/left/right and ${offsetBottom}mm bottom offset) in either orientation. Reduce the part size, split it, or switch to the 10mm bottom offset.</div>`;
+    statsArea.innerHTML=''; diagramArea.innerHTML='';
+    return;
+  }
+  warnArea.innerHTML='';
+
+  const bonus = res.full.right.fits + res.full.top.fits;
+
+  statsArea.innerHTML = `
+    <div class="stat hi"><div class="n">${res.perFull}</div><div class="l">parts per full sheet</div></div>
+    <div class="stat"><div class="n">${res.sheetsUsed}</div><div class="l">sheets needed</div></div>
+    <div class="stat"><div class="n">${res.totalQuarters}</div><div class="l">quarter-sheets total</div></div>
+    <div class="stat"><div class="n">${res.full.primary.rotated? 'Rotated':'Normal'}</div><div class="l">primary orientation (full sheet)</div></div>
+    ${bonus>0? `<div class="stat ex"><div class="n">+${bonus}</div><div class="l">bonus parts, leftover space @ 7.5mm (full sheet)</div></div>` : ''}
+  `;
+
+  let html='';
+
+  if(res.fullSheets>0){
+    html += `<div class="sheet-block">
+      <h3><span>${res.fullSheets} full sheet${res.fullSheets>1?'s':''} — ${res.perFull} parts each</span><span class="q">4/4 quarters</span></h3>
+      ${drawSheet(SHEET_W, SHEET_H, offsetBottom, res.full, res.perFull, {showQuarterLines:true})}
+    </div>`;
+  }
+
+  if(res.lastPartial){
+    const lp = res.lastPartial;
+    const fieldW = lp.quarters*QUARTER_W;
+    html += `<div class="sheet-block">
+      <h3><span>Partial sheet — ${lp.qty} part${lp.qty>1?'s':''}</span><span class="q">${lp.quarters}/4 quarters used</span></h3>
+      ${drawSheet(fieldW, SHEET_H, offsetBottom, lp.pack, lp.qty, {showQuarterLines:true})}
+    </div>`;
+  }
+
+  html += `<div class="legend">
+    <span><span class="swatch" style="background:#e08a2e"></span>part (primary orientation)</span>
+    <span><span class="swatch" style="background:#4caf7d"></span>part (leftover space, best-fit orientation, 7.5mm fixed gap, whole parts only)</span>
+    <span><span class="swatch" style="background:transparent;border:1.5px solid #3a8fd6"></span>sheet / field edge</span>
+    <span><span class="swatch" style="background:transparent;border:1px dashed #7d8b96"></span>quarter-sheet line (610mm)</span>
+    <span><span class="swatch" style="background:transparent;border:1px dashed #7d8b96"></span>offset boundary (10mm T/L/R, ${offsetBottom}mm B)</span>
+  </div>`;
+
+  diagramArea.innerHTML = html;
+}
+
+recalc();
+</script>
+</body>
+</html>
