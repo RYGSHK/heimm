@@ -171,6 +171,14 @@
   .legend span{display:inline-flex;align-items:center;gap:6px;}
   .swatch{width:12px;height:12px;display:inline-block;border-radius:2px;}
 
+  .dimnote{
+    font-size:.75rem;
+    color:var(--muted);
+    font-family:'Consolas','SF Mono',monospace;
+    margin-bottom:6px;
+  }
+  .dimnote b{color:var(--ink);font-weight:600;}
+
   footer{text-align:center;color:var(--muted);font-size:.72rem;margin-top:30px;}
 
   @media (max-width:520px){
@@ -206,17 +214,11 @@
         <input type="number" id="qty" value="20" min="1" step="1">
       </div>
       <div class="field">
-        <label>Spacing X</label>
-        <div class="toggle-row" id="spacingXToggle">
-          <button data-val="2.5" class="active">2.5mm</button>
-          <button data-val="7.5">7.5mm</button>
-        </div>
-      </div>
-      <div class="field">
-        <label>Spacing Y</label>
-        <div class="toggle-row" id="spacingYToggle">
-          <button data-val="2.5" class="active">2.5mm</button>
-          <button data-val="7.5">7.5mm</button>
+        <label>Spacing (X / Y)</label>
+        <div class="toggle-row" id="spacingSwap" style="cursor:pointer;">
+          <button id="spacingXBtn" class="active" style="flex:1;pointer-events:none;">X: 5mm</button>
+          <button id="spacingSwapBtn" style="flex:0 0 40px;">⇄</button>
+          <button id="spacingYBtn" class="active" style="flex:1;pointer-events:none;">Y: 15mm</button>
         </div>
       </div>
     </div>
@@ -258,31 +260,22 @@
     <div id="diagramArea"></div>
   </div>
 
-  <footer>Auto Nester · quarter-sheet reference divides the 2440mm length into 4 × 610mm strips · 10mm fixed offset on top/left/right, bottom offset selectable · leftover space is filled with whole parts only (best-fit orientation) at a fixed 7.5mm gap</footer>
+  <footer>Auto Nester · quarter-sheet reference divides the 2440mm length into 4 × 610mm strips · 10mm fixed offset on top/left/right, bottom offset selectable · leftover space is filled with whole parts only (best-fit orientation) at the selected spacing</footer>
 </div>
 
 <script>
 const SHEET_W = 2440, SHEET_H = 1220, QUARTER_W = SHEET_W/4;
 const OFFSET_TOP = 10, OFFSET_LEFT = 10, OFFSET_RIGHT = 10;
-const LEFTOVER_GAP = 7.5;
 
-const state = { spacingX: 2.5, spacingY: 2.5, offsetBottom: 50 };
+const state = { spacingX: 5, spacingY: 15, offsetBottom: 50 };
 
-document.querySelectorAll('#spacingXToggle button').forEach(b=>{
-  b.addEventListener('click', ()=>{
-    document.querySelectorAll('#spacingXToggle button').forEach(x=>x.classList.remove('active'));
-    b.classList.add('active');
-    state.spacingX = parseFloat(b.dataset.val);
-    recalc();
-  });
-});
-document.querySelectorAll('#spacingYToggle button').forEach(b=>{
-  b.addEventListener('click', ()=>{
-    document.querySelectorAll('#spacingYToggle button').forEach(x=>x.classList.remove('active'));
-    b.classList.add('active');
-    state.spacingY = parseFloat(b.dataset.val);
-    recalc();
-  });
+document.getElementById('spacingSwapBtn').addEventListener('click', ()=>{
+  const tmp = state.spacingX;
+  state.spacingX = state.spacingY;
+  state.spacingY = tmp;
+  document.getElementById('spacingXBtn').textContent = `X: ${state.spacingX}mm`;
+  document.getElementById('spacingYBtn').textContent = `Y: ${state.spacingY}mm`;
+  recalc();
 });
 document.querySelectorAll('#offsetBottomToggle button').forEach(b=>{
   b.addEventListener('click', ()=>{
@@ -317,7 +310,7 @@ function usableDims(pieceW, pieceH, offsetBottom){
 // the primary grid, and above it), independently use whichever orientation
 // (normal / rotated — i.e. w and h swapped) fits more WHOLE parts — orientationFit's
 // floor() means a part is only placed if it fits completely, never cut — at a
-// fixed 7.5mm gap for the leftover strips.
+// the same gap as the main grid for the leftover strips.
 function packSheet(fieldW, fieldH, partW, partH, gapX, gapY){
   const normal = orientationFit(fieldW, fieldH, partW, partH, gapX, gapY);
   const rotated = orientationFit(fieldW, fieldH, partH, partW, gapX, gapY);
@@ -331,24 +324,28 @@ function packSheet(fieldW, fieldH, partW, partH, gapX, gapY){
 
   const usedW = primaryFits>0 ? (primary.cols*primary.cellW - gapX) : 0;
   const usedH = primaryFits>0 ? (primary.rows*primary.cellH - gapY) : 0;
-  const leftoverW = Math.max(0, fieldW - usedW);
-  const leftoverH = Math.max(0, fieldH - usedH);
+  // Leave the same gap between the primary block and each leftover strip
+  // that's used everywhere else, instead of butting them together.
+  const leftoverW = Math.max(0, fieldW - usedW - (primaryFits>0 ? gapX : 0));
+  const leftoverH = Math.max(0, fieldH - usedH - (primaryFits>0 ? gapY : 0));
+  const rightOriginX = usedW + (primaryFits>0 ? gapX : 0);
+  const topOriginY = usedH + (primaryFits>0 ? gapY : 0);
 
-  const rightNormal = orientationFit(leftoverW, fieldH, partW, partH, LEFTOVER_GAP, LEFTOVER_GAP);
-  const rightRotated = orientationFit(leftoverW, fieldH, partH, partW, LEFTOVER_GAP, LEFTOVER_GAP);
+  const rightNormal = orientationFit(leftoverW, fieldH, partW, partH, gapX, gapY);
+  const rightRotated = orientationFit(leftoverW, fieldH, partH, partW, gapX, gapY);
   const right = (rightRotated.cols*rightRotated.rows > rightNormal.cols*rightNormal.rows) ? rightRotated : rightNormal;
   const rightFits = right.cols*right.rows;
 
-  const topNormal = orientationFit(usedW, leftoverH, partW, partH, LEFTOVER_GAP, LEFTOVER_GAP);
-  const topRotated = orientationFit(usedW, leftoverH, partH, partW, LEFTOVER_GAP, LEFTOVER_GAP);
+  const topNormal = orientationFit(usedW, leftoverH, partW, partH, gapX, gapY);
+  const topRotated = orientationFit(usedW, leftoverH, partH, partW, gapX, gapY);
   const top = (topRotated.cols*topRotated.rows > topNormal.cols*topNormal.rows) ? topRotated : topNormal;
   const topFits = top.cols*top.rows;
 
   return {
     fits: primaryFits + rightFits + topFits,
     primary: {...primary, rotated:primaryRotated, fits:primaryFits, usedW, usedH},
-    right: {...right, fits:rightFits},
-    top: {...top, fits:topFits}
+    right: {...right, fits:rightFits, originX:rightOriginX},
+    top: {...top, fits:topFits, originY:topOriginY}
   };
 }
 
@@ -382,50 +379,78 @@ function calc(partW, partH, gapX, gapY, qty, offsetBottom){
 }
 
 function drawSheet(pieceW, pieceH, offsetBottom, pack, fillCount, opts){
-  const vbW=600, pad=10;
-  const scale = (vbW-2*pad)/SHEET_W;
-  const vbH = SHEET_H*scale + 2*pad;
+  const vbW=600;
+  const marginLeft=48, marginTop=26, marginRight=12, marginBottom=12;
+  const scale = (vbW-marginLeft-marginRight)/SHEET_W;
+  const vbH = SHEET_H*scale + marginTop + marginBottom;
+  const x0 = marginLeft, y0 = marginTop;
 
   let rects='';
+  let labels='';
   let n=0;
 
-  function place(xField, yField, w, h, color){
+  function place(xField, yField, w, h, color, showLabel){
     if(n>=fillCount) return;
     const physX = OFFSET_LEFT + xField;
     const physY = offsetBottom + yField;
-    const sx = pad + physX*scale;
-    const sy = pad + (pieceH - physY - h)*scale;
-    rects += `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${(w*scale).toFixed(1)}" height="${(h*scale).toFixed(1)}" fill="${color}" fill-opacity="0.85" stroke="#0c1218" stroke-width="1"/>`;
+    const sx = x0 + physX*scale;
+    const sy = y0 + (pieceH - physY - h)*scale;
+    const sw_ = w*scale, sh_ = h*scale;
+    rects += `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${sw_.toFixed(1)}" height="${sh_.toFixed(1)}" fill="${color}" fill-opacity="0.85" stroke="#0c1218" stroke-width="1"/>`;
+    if(showLabel && sw_>30 && sh_>12){
+      labels += `<text x="${(sx+sw_/2).toFixed(1)}" y="${(sy+sh_/2+3).toFixed(1)}" text-anchor="middle" font-size="9" font-family="Consolas,monospace" fill="#0c1218">${w}×${h}</text>`;
+    }
     n++;
   }
 
+  function hDim(xa, xb, y, label){
+    return `<line x1="${xa.toFixed(1)}" y1="${y.toFixed(1)}" x2="${xb.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+      `<line x1="${xa.toFixed(1)}" y1="${(y-3).toFixed(1)}" x2="${xa.toFixed(1)}" y2="${(y+3).toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+      `<line x1="${xb.toFixed(1)}" y1="${(y-3).toFixed(1)}" x2="${xb.toFixed(1)}" y2="${(y+3).toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+      `<text x="${((xa+xb)/2).toFixed(1)}" y="${(y-5).toFixed(1)}" text-anchor="middle" font-size="10" font-family="Consolas,monospace" fill="#e8ecef">${label}</text>`;
+  }
+
+  function vDim(ya, yb, x, label){
+    const midY=(ya+yb)/2;
+    return `<line x1="${x.toFixed(1)}" y1="${ya.toFixed(1)}" x2="${x.toFixed(1)}" y2="${yb.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+      `<line x1="${(x-3).toFixed(1)}" y1="${ya.toFixed(1)}" x2="${(x+3).toFixed(1)}" y2="${ya.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+      `<line x1="${(x-3).toFixed(1)}" y1="${yb.toFixed(1)}" x2="${(x+3).toFixed(1)}" y2="${yb.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+      `<text x="${(x-6).toFixed(1)}" y="${midY.toFixed(1)}" text-anchor="middle" font-size="10" font-family="Consolas,monospace" fill="#e8ecef" transform="rotate(-90 ${(x-6).toFixed(1)} ${midY.toFixed(1)})">${label}</text>`;
+  }
+
   const P = pack.primary;
+  let firstPrimary = true;
   outerPrimary:
   for(let r=0;r<P.rows;r++){
     for(let c=0;c<P.cols;c++){
       if(n>=fillCount) break outerPrimary;
-      place(c*P.cellW, r*P.cellH, P.w, P.h, '#e08a2e');
+      place(c*P.cellW, r*P.cellH, P.w, P.h, '#e08a2e', firstPrimary);
+      firstPrimary = false;
     }
   }
 
   const R = pack.right;
+  let firstRight = true;
   if(n<fillCount && R.cols>0 && R.rows>0){
     outerRight:
     for(let r=0;r<R.rows;r++){
       for(let c=0;c<R.cols;c++){
         if(n>=fillCount) break outerRight;
-        place(P.usedW + c*R.cellW, r*R.cellH, R.w, R.h, '#4caf7d');
+        place(R.originX + c*R.cellW, r*R.cellH, R.w, R.h, '#4caf7d', firstRight);
+        firstRight = false;
       }
     }
   }
 
   const T = pack.top;
+  let firstTop = true;
   if(n<fillCount && T.cols>0 && T.rows>0){
     outerTop:
     for(let r=0;r<T.rows;r++){
       for(let c=0;c<T.cols;c++){
         if(n>=fillCount) break outerTop;
-        place(c*T.cellW, P.usedH + r*T.cellH, T.w, T.h, '#4caf7d');
+        place(c*T.cellW, T.originY + r*T.cellH, T.w, T.h, '#4caf7d', firstTop);
+        firstTop = false;
       }
     }
   }
@@ -433,26 +458,31 @@ function drawSheet(pieceW, pieceH, offsetBottom, pack, fillCount, opts){
   // physical piece outline
   const sw = pieceW*scale, sh = pieceH*scale;
   let svg = `<svg viewBox="0 0 ${vbW} ${vbH.toFixed(1)}" xmlns="http://www.w3.org/2000/svg">`;
-  svg += `<rect x="${pad}" y="${pad}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="none" stroke="#3a8fd6" stroke-width="1.5"/>`;
+  svg += `<rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="none" stroke="#3a8fd6" stroke-width="1.5"/>`;
 
   // usable/offset boundary
   const usableW = pieceW - OFFSET_LEFT - OFFSET_RIGHT;
   const usableH = pieceH - OFFSET_TOP - offsetBottom;
-  const ux = pad + OFFSET_LEFT*scale, uy = pad + OFFSET_TOP*scale;
+  const ux = x0 + OFFSET_LEFT*scale, uy = y0 + OFFSET_TOP*scale;
   const uw = Math.max(0,usableW)*scale, uh = Math.max(0,usableH)*scale;
   svg += `<rect x="${ux.toFixed(1)}" y="${uy.toFixed(1)}" width="${uw.toFixed(1)}" height="${uh.toFixed(1)}" fill="none" stroke="#7d8b96" stroke-width="1" stroke-dasharray="3,3"/>`;
 
   // quarter divider lines across full sheet width reference (only show dividers within field)
   if(opts.showQuarterLines){
     for(let k=1;k<4;k++){
-      const qx = pad + k*QUARTER_W*scale;
-      if(qx <= pad+sw+0.5){
-        svg += `<line x1="${qx.toFixed(1)}" y1="${pad}" x2="${qx.toFixed(1)}" y2="${(pad+sh).toFixed(1)}" stroke="#7d8b96" stroke-width="1" stroke-dasharray="4,4"/>`;
+      const qx = x0 + k*QUARTER_W*scale;
+      if(qx <= x0+sw+0.5){
+        svg += `<line x1="${qx.toFixed(1)}" y1="${y0}" x2="${qx.toFixed(1)}" y2="${(y0+sh).toFixed(1)}" stroke="#7d8b96" stroke-width="1" stroke-dasharray="4,4"/>`;
       }
     }
   }
 
+  // overall sheet/field dimension lines (true mm values, not the fixed 2440 reference)
+  svg += hDim(x0, x0+sw, y0-8, `${pieceW}mm`);
+  svg += vDim(y0, y0+sh, x0-8, `${pieceH}mm`);
+
   svg += rects;
+  svg += labels;
   svg += `</svg>`;
   return svg;
 }
@@ -489,14 +519,16 @@ function recalc(){
     <div class="stat"><div class="n">${res.sheetsUsed}</div><div class="l">sheets needed</div></div>
     <div class="stat"><div class="n">${res.totalQuarters}</div><div class="l">quarter-sheets total</div></div>
     <div class="stat"><div class="n">${res.full.primary.rotated? 'Rotated':'Normal'}</div><div class="l">primary orientation (full sheet)</div></div>
-    ${bonus>0? `<div class="stat ex"><div class="n">+${bonus}</div><div class="l">bonus parts, leftover space @ 7.5mm (full sheet)</div></div>` : ''}
+    ${bonus>0? `<div class="stat ex"><div class="n">+${bonus}</div><div class="l">bonus parts, leftover space (full sheet)</div></div>` : ''}
   `;
 
   let html='';
 
   if(res.fullSheets>0){
+    const P = res.full.primary;
     html += `<div class="sheet-block">
       <h3><span>${res.fullSheets} full sheet${res.fullSheets>1?'s':''} — ${res.perFull} parts each</span><span class="q">4/4 quarters</span></h3>
+      <div class="dimnote">Flat sheet: <b>${SHEET_W} × ${SHEET_H}mm</b> &nbsp;·&nbsp; part (X × Y): <b>${P.w} × ${P.h}mm</b> ${P.rotated?'(rotated)':'(normal)'}</div>
       ${drawSheet(SHEET_W, SHEET_H, offsetBottom, res.full, res.perFull, {showQuarterLines:true})}
     </div>`;
   }
@@ -504,15 +536,17 @@ function recalc(){
   if(res.lastPartial){
     const lp = res.lastPartial;
     const fieldW = lp.quarters*QUARTER_W;
+    const P = lp.pack.primary;
     html += `<div class="sheet-block">
       <h3><span>Partial sheet — ${lp.qty} part${lp.qty>1?'s':''}</span><span class="q">${lp.quarters}/4 quarters used</span></h3>
+      <div class="dimnote">Cut field: <b>${fieldW} × ${SHEET_H}mm</b> (from ${SHEET_W} × ${SHEET_H}mm sheet) &nbsp;·&nbsp; part (X × Y): <b>${P.w} × ${P.h}mm</b> ${P.rotated?'(rotated)':'(normal)'}</div>
       ${drawSheet(fieldW, SHEET_H, offsetBottom, lp.pack, lp.qty, {showQuarterLines:true})}
     </div>`;
   }
 
   html += `<div class="legend">
     <span><span class="swatch" style="background:#e08a2e"></span>part (primary orientation)</span>
-    <span><span class="swatch" style="background:#4caf7d"></span>part (leftover space, best-fit orientation, 7.5mm fixed gap, whole parts only)</span>
+    <span><span class="swatch" style="background:#4caf7d"></span>part (leftover space, best-fit orientation, same spacing as main grid, whole parts only)</span>
     <span><span class="swatch" style="background:transparent;border:1.5px solid #3a8fd6"></span>sheet / field edge</span>
     <span><span class="swatch" style="background:transparent;border:1px dashed #7d8b96"></span>quarter-sheet line (610mm)</span>
     <span><span class="swatch" style="background:transparent;border:1px dashed #7d8b96"></span>offset boundary (10mm T/L/R, ${offsetBottom}mm B)</span>
