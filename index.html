@@ -181,6 +181,41 @@
 
   footer{text-align:center;color:var(--muted);font-size:.72rem;margin-top:30px;}
 
+
+  .item-row{
+    display:grid;
+    grid-template-columns:34px repeat(3,minmax(0,1fr)) 38px;
+    gap:12px;
+    align-items:end;
+    padding:12px 0;
+    border-bottom:1px dashed var(--line);
+  }
+  .item-row:first-child{padding-top:0;}
+  .item-row:last-child{border-bottom:none;padding-bottom:0;}
+  .item-chip{
+    width:34px;height:38px;border-radius:3px;
+    display:flex;align-items:center;justify-content:center;
+    font-family:'Consolas','SF Mono',monospace;font-weight:700;color:#0c1218;font-size:.95rem;
+  }
+  .icon-btn{
+    height:38px;background:var(--panel-2);border:1px solid var(--line);color:var(--muted);
+    border-radius:3px;cursor:pointer;font-size:1.2rem;line-height:1;
+  }
+  .icon-btn:hover:not(:disabled){color:var(--warn);border-color:var(--warn);}
+  .icon-btn:disabled{opacity:.3;cursor:not-allowed;}
+  .add-btn{
+    margin-top:16px;background:transparent;border:1px dashed var(--amber-dim);color:var(--amber);
+    padding:9px 14px;border-radius:3px;cursor:pointer;font-size:.9rem;font-family:inherit;
+  }
+  .add-btn:hover:not(:disabled){background:rgba(224,138,46,.08);border-color:var(--amber);}
+  .add-btn:disabled{opacity:.4;cursor:not-allowed;}
+  .hint{font-size:.72rem;color:var(--muted);margin-top:10px;}
+
+  @media (max-width:520px){
+    .item-row{gap:8px;}
+    .item-row input{padding:9px 6px;}
+  }
+
   @media (max-width:520px){
     h1{font-size:1.35rem;}
     .panel{padding:16px;}
@@ -193,26 +228,28 @@
   <header>
     <div>
       <h1>Auto <span>Nester</span></h1>
-      <div class="subtitle">by RYG — sheet fill layout for a single part size</div>
+      <div class="subtitle">by RYG — sheet fill layout for one or more part sizes</div>
     </div>
     <div class="tag">SHEET 96&quot; × 48&quot; · 2440 × 1220mm</div>
   </header>
 
   <div class="panel">
-    <h2>Part &amp; Spacing</h2>
+    <h2>Parts</h2>
+    <div id="itemsList"></div>
+    <button class="add-btn" id="addItemBtn" type="button">+ Add item</button>
+    <div class="hint">Add a second (or third…) item to nest different parts together on the same sheets.</div>
+    <div class="field" id="modeField" style="margin-top:14px;display:none;">
+      <label>Layout for 2+ items</label>
+      <div class="toggle-row" id="modeToggle">
+        <button type="button" data-mode="together" class="active">Nested together</button>
+        <button type="button" data-mode="separate">Separate sheets</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Spacing</h2>
     <div class="grid-inputs">
-      <div class="field">
-        <label for="partX">Part X (mm)</label>
-        <input type="number" id="partX" value="300" min="1" step="0.1">
-      </div>
-      <div class="field">
-        <label for="partY">Part Y (mm)</label>
-        <input type="number" id="partY" value="200" min="1" step="0.1">
-      </div>
-      <div class="field">
-        <label for="qty">Quantity</label>
-        <input type="number" id="qty" value="20" min="1" step="1">
-      </div>
       <div class="field">
         <label>Spacing (X / Y)</label>
         <div class="toggle-row" id="spacingSwap" style="cursor:pointer;">
@@ -260,14 +297,14 @@
     <div id="diagramArea"></div>
   </div>
 
-  <footer>Auto Nester · quarter-sheet reference divides the 2440mm length into 4 × 610mm strips · 10mm fixed offset on top/left/right, bottom offset selectable · leftover space is filled with whole parts only (best-fit orientation) at the selected spacing</footer>
+  <footer>Auto Nester · quarter-sheet reference divides the 2440mm length into 4 × 610mm strips · 10mm fixed offset on top/left/right, bottom offset selectable · leftover space is filled with whole parts only (best-fit orientation) at the selected spacing · with 2+ items, all parts are nested together on shared sheets (best of 3 packing orders)</footer>
 </div>
 
 <script>
 const SHEET_W = 2440, SHEET_H = 1220, QUARTER_W = SHEET_W/4;
 const OFFSET_TOP = 10, OFFSET_LEFT = 10, OFFSET_RIGHT = 10;
 
-const state = { spacingX: 5, spacingY: 15, offsetBottom: 50 };
+const state = { spacingX: 5, spacingY: 15, offsetBottom: 50, mode: 'together' };
 
 document.getElementById('spacingSwapBtn').addEventListener('click', ()=>{
   const tmp = state.spacingX;
@@ -285,9 +322,51 @@ document.querySelectorAll('#offsetBottomToggle button').forEach(b=>{
     recalc();
   });
 });
-['partX','partY','qty'].forEach(id=>{
-  document.getElementById(id).addEventListener('input', recalc);
+// ---------- Items (part A, B, C …) ----------
+const ITEM_COLORS = ['#e08a2e','#4caf7d','#b07cd8','#d9634a','#e0c82e','#5fb7e5'];
+const MAX_ITEMS = ITEM_COLORS.length;
+const items = [{x:300, y:200, qty:20}];   // raw input values; parsed in recalc()
+const itemLetter = i => String.fromCharCode(65+i);
+
+function renderItems(){
+  document.getElementById('itemsList').innerHTML = items.map((it,i)=>`
+    <div class="item-row" data-i="${i}">
+      <div class="item-chip" style="background:${ITEM_COLORS[i]}">${itemLetter(i)}</div>
+      <div class="field"><label>Part X (mm)</label><input type="number" data-k="x" value="${it.x}" min="1" step="0.1"></div>
+      <div class="field"><label>Part Y (mm)</label><input type="number" data-k="y" value="${it.y}" min="1" step="0.1"></div>
+      <div class="field"><label>Quantity</label><input type="number" data-k="qty" value="${it.qty}" min="1" step="1"></div>
+      <button class="icon-btn" type="button" data-remove="${i}" title="Remove item" ${items.length===1?'disabled':''}>×</button>
+    </div>`).join('');
+  document.getElementById('addItemBtn').disabled = items.length>=MAX_ITEMS;
+  document.getElementById('modeField').style.display = items.length>1 ? '' : 'none';
+}
+const itemsList = document.getElementById('itemsList');
+itemsList.addEventListener('input', e=>{
+  const row = e.target.closest('.item-row');
+  if(!row || !e.target.dataset.k) return;
+  items[+row.dataset.i][e.target.dataset.k] = e.target.value;
+  recalc();
 });
+itemsList.addEventListener('click', e=>{
+  const btn = e.target.closest('[data-remove]');
+  if(!btn || items.length<=1) return;
+  items.splice(+btn.dataset.remove, 1);
+  renderItems(); recalc();
+});
+document.getElementById('addItemBtn').addEventListener('click', ()=>{
+  if(items.length>=MAX_ITEMS) return;
+  items.push({x:150, y:100, qty:10});
+  renderItems(); recalc();
+});
+document.querySelectorAll('#modeToggle button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('#modeToggle button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    state.mode = b.dataset.mode;
+    recalc();
+  });
+});
+renderItems();
 
 // Fit a single orientation part (w x h) into a fieldW x fieldH area with a uniform gap.
 function orientationFit(fieldW, fieldH, w, h, gapX, gapY){
@@ -378,6 +457,21 @@ function calc(partW, partH, gapX, gapY, qty, offsetBottom){
   return {perFull, full, fullSheets, remainder, totalQuarters, sheetsUsed, lastPartial};
 }
 
+function hDim(xa, xb, y, label){
+  return `<line x1="${xa.toFixed(1)}" y1="${y.toFixed(1)}" x2="${xb.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+    `<line x1="${xa.toFixed(1)}" y1="${(y-3).toFixed(1)}" x2="${xa.toFixed(1)}" y2="${(y+3).toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+    `<line x1="${xb.toFixed(1)}" y1="${(y-3).toFixed(1)}" x2="${xb.toFixed(1)}" y2="${(y+3).toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+    `<text x="${((xa+xb)/2).toFixed(1)}" y="${(y-5).toFixed(1)}" text-anchor="middle" font-size="10" font-family="Consolas,monospace" fill="#e8ecef">${label}</text>`;
+}
+
+function vDim(ya, yb, x, label){
+  const midY=(ya+yb)/2;
+  return `<line x1="${x.toFixed(1)}" y1="${ya.toFixed(1)}" x2="${x.toFixed(1)}" y2="${yb.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+    `<line x1="${(x-3).toFixed(1)}" y1="${ya.toFixed(1)}" x2="${(x+3).toFixed(1)}" y2="${ya.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+    `<line x1="${(x-3).toFixed(1)}" y1="${yb.toFixed(1)}" x2="${(x+3).toFixed(1)}" y2="${yb.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
+    `<text x="${(x-6).toFixed(1)}" y="${midY.toFixed(1)}" text-anchor="middle" font-size="10" font-family="Consolas,monospace" fill="#e8ecef" transform="rotate(-90 ${(x-6).toFixed(1)} ${midY.toFixed(1)})">${label}</text>`;
+}
+
 function drawSheet(pieceW, pieceH, offsetBottom, pack, fillCount, opts){
   const vbW=600;
   const marginLeft=48, marginTop=26, marginRight=12, marginBottom=12;
@@ -401,21 +495,6 @@ function drawSheet(pieceW, pieceH, offsetBottom, pack, fillCount, opts){
       labels += `<text x="${(sx+sw_/2).toFixed(1)}" y="${(sy+sh_/2+3).toFixed(1)}" text-anchor="middle" font-size="9" font-family="Consolas,monospace" fill="#0c1218">${w}×${h}</text>`;
     }
     n++;
-  }
-
-  function hDim(xa, xb, y, label){
-    return `<line x1="${xa.toFixed(1)}" y1="${y.toFixed(1)}" x2="${xb.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
-      `<line x1="${xa.toFixed(1)}" y1="${(y-3).toFixed(1)}" x2="${xa.toFixed(1)}" y2="${(y+3).toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
-      `<line x1="${xb.toFixed(1)}" y1="${(y-3).toFixed(1)}" x2="${xb.toFixed(1)}" y2="${(y+3).toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
-      `<text x="${((xa+xb)/2).toFixed(1)}" y="${(y-5).toFixed(1)}" text-anchor="middle" font-size="10" font-family="Consolas,monospace" fill="#e8ecef">${label}</text>`;
-  }
-
-  function vDim(ya, yb, x, label){
-    const midY=(ya+yb)/2;
-    return `<line x1="${x.toFixed(1)}" y1="${ya.toFixed(1)}" x2="${x.toFixed(1)}" y2="${yb.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
-      `<line x1="${(x-3).toFixed(1)}" y1="${ya.toFixed(1)}" x2="${(x+3).toFixed(1)}" y2="${ya.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
-      `<line x1="${(x-3).toFixed(1)}" y1="${yb.toFixed(1)}" x2="${(x+3).toFixed(1)}" y2="${yb.toFixed(1)}" stroke="#7d8b96" stroke-width="1"/>`+
-      `<text x="${(x-6).toFixed(1)}" y="${midY.toFixed(1)}" text-anchor="middle" font-size="10" font-family="Consolas,monospace" fill="#e8ecef" transform="rotate(-90 ${(x-6).toFixed(1)} ${midY.toFixed(1)})">${label}</text>`;
   }
 
   const P = pack.primary;
@@ -487,10 +566,275 @@ function drawSheet(pieceW, pieceH, offsetBottom, pack, fillCount, opts){
   return svg;
 }
 
+// ---------- Multi-item nesting: different parts nested together on shared sheets ----------
+// Free-rectangle (MaxRects, best-short-side-fit) packer. Each part is padded by the spacing
+// on its right/top and the field by the same amount, so the gap between any two parts is
+// exactly spacing X / Y and nothing extra is lost at the field edges. Whole parts only,
+// either orientation. Coordinates: x from the left of the usable field, y from the bottom.
+function maxRectsPack(fieldW, fieldH, gapX, gapY, parts){
+  let free = [{x:0, y:0, w:fieldW+gapX, h:fieldH+gapY}];
+  const placed = [], left = [];
+  for(const p of parts){
+    let best = null;
+    for(const r of free){
+      for(const rot of [false,true]){
+        const w = rot ? p.h : p.w, h = rot ? p.w : p.h;
+        const fw = w+gapX, fh = h+gapY;
+        if(fw<=r.w && fh<=r.h){
+          const lw = r.w-fw, lh = r.h-fh;
+          const sh = Math.min(lw,lh), lg = Math.max(lw,lh);
+          if(!best || sh<best.sh || (sh===best.sh && lg<best.lg)) best = {x:r.x, y:r.y, w, h, fw, fh, rot, sh, lg};
+        }
+      }
+    }
+    if(!best){ left.push(p); continue; }
+    placed.push({item:p.item, x:best.x, y:best.y, w:best.w, h:best.h, rotated:best.rot});
+    const nf = [];
+    for(const r of free){
+      if(best.x>=r.x+r.w || best.x+best.fw<=r.x || best.y>=r.y+r.h || best.y+best.fh<=r.y){ nf.push(r); continue; }
+      if(best.x>r.x) nf.push({x:r.x, y:r.y, w:best.x-r.x, h:r.h});
+      if(best.x+best.fw<r.x+r.w) nf.push({x:best.x+best.fw, y:r.y, w:r.x+r.w-(best.x+best.fw), h:r.h});
+      if(best.y>r.y) nf.push({x:r.x, y:r.y, w:r.w, h:best.y-r.y});
+      if(best.y+best.fh<r.y+r.h) nf.push({x:r.x, y:best.y+best.fh, w:r.w, h:r.y+r.h-(best.y+best.fh)});
+    }
+    const has = (b,a)=> b.x<=a.x && b.y<=a.y && b.x+b.w>=a.x+a.w && b.y+b.h>=a.y+a.h;
+    free = nf.filter((a,i)=>!nf.some((b,j)=> j!==i && has(b,a) && (j<i || !has(a,b))));
+  }
+  return {placed, left};
+}
+
+// Fill full sheets until what's left fits on 1–4 quarter-sheets (smallest that works).
+function planMulti(parts, gapX, gapY, offsetBottom){
+  const fullU = usableDims(SHEET_W, SHEET_H, offsetBottom);
+  const sheets = [];
+  let remaining = parts.slice();
+  while(remaining.length){
+    const area = remaining.reduce((t,p)=>t+p.w*p.h, 0);
+    let done = false;
+    for(let k=1; k<=4 && !done; k++){
+      const u = usableDims(k*QUARTER_W, SHEET_H, offsetBottom);
+      if(area>u.w*u.h) continue;
+      const r = maxRectsPack(u.w, u.h, gapX, gapY, remaining);
+      if(r.left.length===0){ sheets.push({quarters:k, placed:r.placed}); done = true; }
+    }
+    if(done) break;
+    const r = maxRectsPack(fullU.w, fullU.h, gapX, gapY, remaining);
+    if(r.placed.length===0) return null;
+    sheets.push({quarters:4, placed:r.placed});
+    remaining = r.left;
+  }
+  return sheets;
+}
+
+const PACK_ORDERS = [
+  (a,b)=> (b.w*b.h - a.w*a.h) || (Math.max(b.w,b.h) - Math.max(a.w,a.h)),
+  (a,b)=> (Math.max(b.w,b.h) - Math.max(a.w,a.h)) || (b.w*b.h - a.w*a.h),
+  (a,b)=> (Math.min(b.w,b.h) - Math.min(a.w,a.h)) || (b.w*b.h - a.w*a.h)
+];
+
+// Identical sheets (same cut size and same placements) are shown once with a count.
+function groupSheets(sheets){
+  const groups = [], map = new Map();
+  for(const s of sheets){
+    const key = s.quarters+'|'+s.placed.map(p=>[p.item,p.x,p.y,p.w,p.h].join(',')).join(';');
+    if(map.has(key)) map.get(key).count++;
+    else { const g = {...s, count:1}; map.set(key,g); groups.push(g); }
+  }
+  return groups;
+}
+
+function drawMulti(pieceW, pieceH, offsetBottom, placed){
+  const vbW=600, marginLeft=48, marginTop=26, marginRight=12, marginBottom=12;
+  const scale = (vbW-marginLeft-marginRight)/SHEET_W;
+  const vbH = SHEET_H*scale + marginTop + marginBottom;
+  const x0 = marginLeft, y0 = marginTop;
+  const sw = pieceW*scale, sh = pieceH*scale;
+
+  let rects='', labels='';
+  for(const p of placed){
+    const sx = x0 + (OFFSET_LEFT + p.x)*scale;
+    const sy = y0 + (pieceH - (offsetBottom + p.y) - p.h)*scale;
+    const w_ = p.w*scale, h_ = p.h*scale;
+    rects += `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${w_.toFixed(1)}" height="${h_.toFixed(1)}" fill="${ITEM_COLORS[p.item]}" fill-opacity="0.85" stroke="#0c1218" stroke-width="1"/>`;
+    const full = `${itemLetter(p.item)} ${p.w}×${p.h}`;
+    const txt = (w_>full.length*5.6 && h_>12) ? full : ((w_>10 && h_>11) ? itemLetter(p.item) : '');
+    if(txt) labels += `<text x="${(sx+w_/2).toFixed(1)}" y="${(sy+h_/2+3).toFixed(1)}" text-anchor="middle" font-size="9" font-family="Consolas,monospace" fill="#0c1218">${txt}</text>`;
+  }
+
+  let svg = `<svg viewBox="0 0 ${vbW} ${vbH.toFixed(1)}" xmlns="http://www.w3.org/2000/svg">`;
+  svg += `<rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="none" stroke="#3a8fd6" stroke-width="1.5"/>`;
+  const ux = x0 + OFFSET_LEFT*scale, uy = y0 + OFFSET_TOP*scale;
+  const uw = Math.max(0, pieceW-OFFSET_LEFT-OFFSET_RIGHT)*scale, uh = Math.max(0, pieceH-OFFSET_TOP-offsetBottom)*scale;
+  svg += `<rect x="${ux.toFixed(1)}" y="${uy.toFixed(1)}" width="${uw.toFixed(1)}" height="${uh.toFixed(1)}" fill="none" stroke="#7d8b96" stroke-width="1" stroke-dasharray="3,3"/>`;
+  for(let k=1;k<4;k++){
+    const qx = x0 + k*QUARTER_W*scale;
+    if(qx <= x0+sw+0.5) svg += `<line x1="${qx.toFixed(1)}" y1="${y0}" x2="${qx.toFixed(1)}" y2="${(y0+sh).toFixed(1)}" stroke="#7d8b96" stroke-width="1" stroke-dasharray="4,4"/>`;
+  }
+  svg += hDim(x0, x0+sw, y0-8, `${pieceW}mm`);
+  svg += vDim(y0, y0+sh, x0-8, `${pieceH}mm`);
+  svg += rects + labels + `</svg>`;
+  return svg;
+}
+
+// Best nested-together plan for all items (or null if too many parts).
+function nestTogether(list){
+  const {spacingX, spacingY, offsetBottom} = state;
+  if(list.reduce((t,it)=>t+it.qty,0)>3000) return null;
+  const parts = [];
+  list.forEach((it,i)=>{ for(let n=0;n<it.qty;n++) parts.push({item:i, w:it.x, h:it.y}); });
+  let best = null;
+  for(const cmp of PACK_ORDERS){
+    const sheets = planMulti(parts.slice().sort(cmp), spacingX, spacingY, offsetBottom);
+    if(!sheets) continue;
+    const q = sheets.reduce((t,x)=>t+x.quarters, 0);
+    if(!best || q<best.q || (q===best.q && sheets.length<best.sheets.length)) best = {sheets, q};
+  }
+  return best;
+}
+
+// Result cards for BOTH layouts, whichever one the diagram is showing.
+function resultsHtml(list, tog, sepRes, active){
+  const totalParts = list.reduce((t,it)=>t+it.qty, 0);
+  const partArea = list.reduce((t,it)=>t + it.x*it.y*it.qty, 0);
+  const sepSheets = sepRes.reduce((t,r)=>t+r.sheetsUsed, 0);
+  const sepQ = sepRes.reduce((t,r)=>t+r.totalQuarters, 0);
+  const pct = q => (partArea / (q*QUARTER_W*SHEET_H) * 100).toFixed(0)+'%';
+  const title = (t,on) => `<div style="grid-column:1/-1;font-size:.78rem;color:${on?'var(--amber)':'var(--muted)'};font-family:'Consolas','SF Mono',monospace;margin-top:4px;">${t}${on?' · shown below':''}</div>`;
+  let h = title('NESTED TOGETHER', active==='together');
+  if(tog){
+    const saved = sepQ - tog.q;
+    const full = tog.sheets.filter(x=>x.quarters===4).length;
+    h += `
+    <div class="stat hi"><div class="n">${totalParts}</div><div class="l">parts nested together (${list.length} items)</div></div>
+    <div class="stat"><div class="n">${tog.sheets.length}</div><div class="l">sheets needed${full<tog.sheets.length?(full?` (${full} full + 1 partial)`:' (partial sheet)'):''}</div></div>
+    <div class="stat"><div class="n">${tog.q}</div><div class="l">quarter-sheets total</div></div>
+    <div class="stat ${saved>0?'ex':''}"><div class="n">${saved>0?'−':(saved<0?'+':'')}${Math.abs(saved)}</div><div class="l">quarter-sheets vs. separate sheets (${sepQ})</div></div>
+    <div class="stat"><div class="n">${pct(tog.q)}</div><div class="l">material used by parts</div></div>`;
+  } else {
+    h += `<div class="stat" style="grid-column:1/-1"><div class="l">Not calculated — combined quantity is over 3000 parts.</div></div>`;
+  }
+  h += title('SEPARATE SHEETS', active==='separate');
+  h += `
+    <div class="stat hi"><div class="n">${totalParts}</div><div class="l">parts total (each item on its own sheets)</div></div>
+    <div class="stat"><div class="n">${sepSheets}</div><div class="l">sheets needed</div></div>
+    <div class="stat"><div class="n">${sepQ}</div><div class="l">quarter-sheets total</div></div>
+    <div class="stat"><div class="n">${pct(sepQ)}</div><div class="l">material used by parts</div></div>
+    ${list.map((it,i)=>{ const r = sepRes[i]; const bonus = r.full.right.fits + r.full.top.fits;
+      return `<div class="stat" style="border-left-color:${ITEM_COLORS[i]}"><div class="n">${r.totalQuarters}</div><div class="l">item ${itemLetter(i)} quarter-sheets · ${r.perFull}/full sheet${bonus>0?` (+${bonus} bonus)`:''} · ${r.sheetsUsed} sheet${r.sheetsUsed>1?'s':''} · ${r.full.primary.rotated?'rotated':'normal'}</div></div>`; }).join('')}`;
+  return h;
+}
+
+function recalcMulti(list){
+  const {spacingX, spacingY, offsetBottom} = state;
+  const warnArea = document.getElementById('warnArea');
+  const statsArea = document.getElementById('statsArea');
+  const diagramArea = document.getElementById('diagramArea');
+  const stop = msg => { warnArea.innerHTML = `<div class="warn-box">${msg}</div>`; statsArea.innerHTML=''; diagramArea.innerHTML=''; };
+
+  if(list.some(it=>it.x<=0 || it.y<=0 || it.qty<=0)){
+    return stop('Enter a part X, Y, and quantity greater than zero for every item (or remove the item).');
+  }
+  const fullU = usableDims(SHEET_W, SHEET_H, offsetBottom);
+  const tooBig = list.map((it,i)=>[it,i]).filter(([it])=> !((it.x<=fullU.w && it.y<=fullU.h) || (it.y<=fullU.w && it.x<=fullU.h))).map(([,i])=>itemLetter(i));
+  if(tooBig.length){
+    return stop(`Item ${tooBig.join(', ')} does not fit within the usable area (${SHEET_W}×${SHEET_H}mm sheet minus 10mm top/left/right and ${offsetBottom}mm bottom offset) in either orientation. Reduce the part size or switch to the 10mm bottom offset.`);
+  }
+  const totalParts = list.reduce((t,it)=>t+it.qty, 0);
+  if(totalParts>3000) return stop('Too many parts to nest together — keep the combined quantity of all items at 3000 or fewer.');
+
+  const parts = [];
+  list.forEach((it,i)=>{ for(let n=0;n<it.qty;n++) parts.push({item:i, w:it.x, h:it.y}); });
+
+  let best = null;
+  for(const cmp of PACK_ORDERS){
+    const sheets = planMulti(parts.slice().sort(cmp), spacingX, spacingY, offsetBottom);
+    if(!sheets) continue;
+    const q = sheets.reduce((t,s)=>t+s.quarters, 0);
+    if(!best || q<best.q || (q===best.q && sheets.length<best.sheets.length)) best = {sheets, q};
+  }
+  if(!best) return stop('Could not nest these parts. Try different sizes or spacing.');
+  warnArea.innerHTML = '';
+
+  const sepRes = list.map(it=>calc(it.x, it.y, spacingX, spacingY, it.qty, offsetBottom));
+  statsArea.innerHTML = resultsHtml(list, best, sepRes, 'together');
+
+  let html = '';
+  for(const g of groupSheets(best.sheets)){
+    const fieldW = g.quarters*QUARTER_W;
+    const mix = list.map((_,i)=>{ const c = g.placed.filter(p=>p.item===i).length; return c ? `${itemLetter(i)} × ${c}` : ''; }).filter(Boolean).join(' · ');
+    const title = g.quarters===4
+      ? `${g.count} full sheet${g.count>1?'s':''} — ${g.placed.length} parts each`
+      : `Partial sheet — ${g.placed.length} part${g.placed.length>1?'s':''}`;
+    html += `<div class="sheet-block">
+      <h3><span>${title}</span><span class="q">${g.quarters}/4 quarters${g.count>1?' each':' used'}</span></h3>
+      <div class="dimnote">${g.quarters===4?'Flat sheet':'Cut field'}: <b>${fieldW} × ${SHEET_H}mm</b> &nbsp;·&nbsp; contents: <b>${mix}</b></div>
+      ${drawMulti(fieldW, SHEET_H, offsetBottom, g.placed)}
+    </div>`;
+  }
+  html += `<div class="legend">
+    ${list.map((it,i)=>`<span><span class="swatch" style="background:${ITEM_COLORS[i]}"></span>${itemLetter(i)} — ${it.x} × ${it.y}mm, qty ${it.qty}</span>`).join('')}
+    <span><span class="swatch" style="background:transparent;border:1.5px solid #3a8fd6"></span>sheet / field edge</span>
+    <span><span class="swatch" style="background:transparent;border:1px dashed #7d8b96"></span>quarter-sheet line (610mm)</span>
+    <span><span class="swatch" style="background:transparent;border:1px dashed #7d8b96"></span>offset boundary (10mm T/L/R, ${offsetBottom}mm B)</span>
+  </div>`;
+  diagramArea.innerHTML = html;
+}
+
+// Each item nested on its own sheets (no mixing) — same layout as the single-item view.
+function recalcSeparate(list){
+  const {spacingX, spacingY, offsetBottom} = state;
+  const warnArea = document.getElementById('warnArea');
+  const statsArea = document.getElementById('statsArea');
+  const diagramArea = document.getElementById('diagramArea');
+  const stop = msg => { warnArea.innerHTML = `<div class="warn-box">${msg}</div>`; statsArea.innerHTML=''; diagramArea.innerHTML=''; };
+
+  if(list.some(it=>it.x<=0 || it.y<=0 || it.qty<=0)){
+    return stop('Enter a part X, Y, and quantity greater than zero for every item (or remove the item).');
+  }
+  const results = list.map(it=>calc(it.x, it.y, spacingX, spacingY, it.qty, offsetBottom));
+  const bad = results.map((r,i)=>r.error?itemLetter(i):null).filter(Boolean);
+  if(bad.length){
+    return stop(`Item ${bad.join(', ')} does not fit within the usable area (${SHEET_W}×${SHEET_H}mm sheet minus 10mm top/left/right and ${offsetBottom}mm bottom offset) in either orientation. Reduce the part size or switch to the 10mm bottom offset.`);
+  }
+  warnArea.innerHTML = '';
+
+  statsArea.innerHTML = resultsHtml(list, nestTogether(list), results, 'separate');
+
+  let html = '';
+  list.forEach((it,i)=>{
+    const res = results[i];
+    html += `<div class="sheet-block"><h3 style="border-bottom:1px solid var(--line);padding-bottom:6px;"><span style="color:${ITEM_COLORS[i]}">Item ${itemLetter(i)} — ${it.x} × ${it.y}mm, qty ${it.qty}</span><span class="q">${res.totalQuarters} quarter-sheets</span></h3></div>`;
+    if(res.fullSheets>0){
+      const P = res.full.primary;
+      html += `<div class="sheet-block">
+        <h3><span>${res.fullSheets} full sheet${res.fullSheets>1?'s':''} — ${res.perFull} parts each</span><span class="q">4/4 quarters</span></h3>
+        <div class="dimnote">Flat sheet: <b>${SHEET_W} × ${SHEET_H}mm</b> &nbsp;·&nbsp; part (X × Y): <b>${P.w} × ${P.h}mm</b> ${P.rotated?'(rotated)':'(normal)'}</div>
+        ${drawSheet(SHEET_W, SHEET_H, offsetBottom, res.full, res.perFull, {showQuarterLines:true})}
+      </div>`;
+    }
+    if(res.lastPartial){
+      const lp = res.lastPartial, fieldW = lp.quarters*QUARTER_W, P = lp.pack.primary;
+      html += `<div class="sheet-block">
+        <h3><span>Partial sheet — ${lp.qty} part${lp.qty>1?'s':''}</span><span class="q">${lp.quarters}/4 quarters used</span></h3>
+        <div class="dimnote">Cut field: <b>${fieldW} × ${SHEET_H}mm</b> (from ${SHEET_W} × ${SHEET_H}mm sheet) &nbsp;·&nbsp; part (X × Y): <b>${P.w} × ${P.h}mm</b> ${P.rotated?'(rotated)':'(normal)'}</div>
+        ${drawSheet(fieldW, SHEET_H, offsetBottom, lp.pack, lp.qty, {showQuarterLines:true})}
+      </div>`;
+    }
+  });
+  html += `<div class="legend">
+    <span><span class="swatch" style="background:#e08a2e"></span>part (primary orientation)</span>
+    <span><span class="swatch" style="background:#4caf7d"></span>part (leftover space, best-fit orientation)</span>
+    <span><span class="swatch" style="background:transparent;border:1.5px solid #3a8fd6"></span>sheet / field edge</span>
+    <span><span class="swatch" style="background:transparent;border:1px dashed #7d8b96"></span>quarter-sheet line (610mm)</span>
+    <span><span class="swatch" style="background:transparent;border:1px dashed #7d8b96"></span>offset boundary (10mm T/L/R, ${offsetBottom}mm B)</span>
+  </div>`;
+  diagramArea.innerHTML = html;
+}
+
 function recalc(){
-  const partX = parseFloat(document.getElementById('partX').value)||0;
-  const partY = parseFloat(document.getElementById('partY').value)||0;
-  const qty = parseInt(document.getElementById('qty').value)||0;
+  const parsed = items.map(it=>({x:parseFloat(it.x)||0, y:parseFloat(it.y)||0, qty:parseInt(it.qty)||0}));
+  if(parsed.length>1){ (state.mode==='separate' ? recalcSeparate : recalcMulti)(parsed); return; }
+  const partX = parsed[0].x, partY = parsed[0].y, qty = parsed[0].qty;
   const {spacingX, spacingY, offsetBottom} = state;
 
   const warnArea = document.getElementById('warnArea');
