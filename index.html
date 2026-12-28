@@ -297,7 +297,7 @@
     <div id="diagramArea"></div>
   </div>
 
-  <footer>Auto Nester · quarter-sheet reference divides the 2440mm length into 4 × 610mm strips · 10mm fixed offset on top/left/right, bottom offset selectable · leftover space is filled with whole parts only (best-fit orientation) at the selected spacing · with 2+ items, all parts are nested together on shared sheets (best of 3 packing orders)</footer>
+  <footer>Auto Nester · quarter-sheet reference divides the 2440mm length into 4 × 610mm strips · 10mm fixed offset on top/left/right, bottom offset selectable · leftover space is filled with whole parts only (best-fit orientation) at the selected spacing · with 2+ items, all parts are nested together on shared sheets with a fixed 15mm gap between parts (best of 3 packing orders)</footer>
 </div>
 
 <script>
@@ -305,6 +305,8 @@ const SHEET_W = 2440, SHEET_H = 1220, QUARTER_W = SHEET_W/4;
 const OFFSET_TOP = 10, OFFSET_LEFT = 10, OFFSET_RIGHT = 10;
 
 const state = { spacingX: 5, spacingY: 15, offsetBottom: 50, mode: 'together' };
+// Gap between parts when 2+ items (different sizes) are nested together. Always 15mm, regardless of the spacing setting.
+const MIXED_GAP_MM = 15;
 
 document.getElementById('spacingSwapBtn').addEventListener('click', ()=>{
   const tmp = state.spacingX;
@@ -483,14 +485,18 @@ function drawSheet(pieceW, pieceH, offsetBottom, pack, fillCount, opts){
   let labels='';
   let n=0;
 
-  function place(xField, yField, w, h, color, showLabel){
+  const pC = opts.color || '#e08a2e';
+  const lC = opts.color || '#4caf7d';
+  const lOp = opts.color ? 0.45 : 0.85;
+
+  function place(xField, yField, w, h, color, showLabel, op=0.85){
     if(n>=fillCount) return;
     const physX = OFFSET_LEFT + xField;
     const physY = offsetBottom + yField;
     const sx = x0 + physX*scale;
     const sy = y0 + (pieceH - physY - h)*scale;
     const sw_ = w*scale, sh_ = h*scale;
-    rects += `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${sw_.toFixed(1)}" height="${sh_.toFixed(1)}" fill="${color}" fill-opacity="0.85" stroke="#0c1218" stroke-width="1"/>`;
+    rects += `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${sw_.toFixed(1)}" height="${sh_.toFixed(1)}" fill="${color}" fill-opacity="${op}" stroke="#0c1218" stroke-width="1"/>`;
     if(showLabel && sw_>30 && sh_>12){
       labels += `<text x="${(sx+sw_/2).toFixed(1)}" y="${(sy+sh_/2+3).toFixed(1)}" text-anchor="middle" font-size="9" font-family="Consolas,monospace" fill="#0c1218">${w}×${h}</text>`;
     }
@@ -503,7 +509,7 @@ function drawSheet(pieceW, pieceH, offsetBottom, pack, fillCount, opts){
   for(let r=0;r<P.rows;r++){
     for(let c=0;c<P.cols;c++){
       if(n>=fillCount) break outerPrimary;
-      place(c*P.cellW, r*P.cellH, P.w, P.h, '#e08a2e', firstPrimary);
+      place(c*P.cellW, r*P.cellH, P.w, P.h, pC, firstPrimary);
       firstPrimary = false;
     }
   }
@@ -515,7 +521,7 @@ function drawSheet(pieceW, pieceH, offsetBottom, pack, fillCount, opts){
     for(let r=0;r<R.rows;r++){
       for(let c=0;c<R.cols;c++){
         if(n>=fillCount) break outerRight;
-        place(R.originX + c*R.cellW, r*R.cellH, R.w, R.h, '#4caf7d', firstRight);
+        place(R.originX + c*R.cellW, r*R.cellH, R.w, R.h, lC, firstRight, lOp);
         firstRight = false;
       }
     }
@@ -528,7 +534,7 @@ function drawSheet(pieceW, pieceH, offsetBottom, pack, fillCount, opts){
     for(let r=0;r<T.rows;r++){
       for(let c=0;c<T.cols;c++){
         if(n>=fillCount) break outerTop;
-        place(c*T.cellW, T.originY + r*T.cellH, T.w, T.h, '#4caf7d', firstTop);
+        place(c*T.cellW, T.originY + r*T.cellH, T.w, T.h, lC, firstTop, lOp);
         firstTop = false;
       }
     }
@@ -684,7 +690,7 @@ function nestTogether(list){
   list.forEach((it,i)=>{ for(let n=0;n<it.qty;n++) parts.push({item:i, w:it.x, h:it.y}); });
   let best = null;
   for(const cmp of PACK_ORDERS){
-    const sheets = planMulti(parts.slice().sort(cmp), spacingX, spacingY, offsetBottom);
+    const sheets = planMulti(parts.slice().sort(cmp), MIXED_GAP_MM, MIXED_GAP_MM, offsetBottom);
     if(!sheets) continue;
     const q = sheets.reduce((t,x)=>t+x.quarters, 0);
     if(!best || q<best.q || (q===best.q && sheets.length<best.sheets.length)) best = {sheets, q};
@@ -747,7 +753,7 @@ function recalcMulti(list){
 
   let best = null;
   for(const cmp of PACK_ORDERS){
-    const sheets = planMulti(parts.slice().sort(cmp), spacingX, spacingY, offsetBottom);
+    const sheets = planMulti(parts.slice().sort(cmp), MIXED_GAP_MM, MIXED_GAP_MM, offsetBottom);
     if(!sheets) continue;
     const q = sheets.reduce((t,s)=>t+s.quarters, 0);
     if(!best || q<best.q || (q===best.q && sheets.length<best.sheets.length)) best = {sheets, q};
@@ -809,7 +815,7 @@ function recalcSeparate(list){
       html += `<div class="sheet-block">
         <h3><span>${res.fullSheets} full sheet${res.fullSheets>1?'s':''} — ${res.perFull} parts each</span><span class="q">4/4 quarters</span></h3>
         <div class="dimnote">Flat sheet: <b>${SHEET_W} × ${SHEET_H}mm</b> &nbsp;·&nbsp; part (X × Y): <b>${P.w} × ${P.h}mm</b> ${P.rotated?'(rotated)':'(normal)'}</div>
-        ${drawSheet(SHEET_W, SHEET_H, offsetBottom, res.full, res.perFull, {showQuarterLines:true})}
+        ${drawSheet(SHEET_W, SHEET_H, offsetBottom, res.full, res.perFull, {showQuarterLines:true, color:ITEM_COLORS[i]})}
       </div>`;
     }
     if(res.lastPartial){
@@ -817,13 +823,13 @@ function recalcSeparate(list){
       html += `<div class="sheet-block">
         <h3><span>Partial sheet — ${lp.qty} part${lp.qty>1?'s':''}</span><span class="q">${lp.quarters}/4 quarters used</span></h3>
         <div class="dimnote">Cut field: <b>${fieldW} × ${SHEET_H}mm</b> (from ${SHEET_W} × ${SHEET_H}mm sheet) &nbsp;·&nbsp; part (X × Y): <b>${P.w} × ${P.h}mm</b> ${P.rotated?'(rotated)':'(normal)'}</div>
-        ${drawSheet(fieldW, SHEET_H, offsetBottom, lp.pack, lp.qty, {showQuarterLines:true})}
+        ${drawSheet(fieldW, SHEET_H, offsetBottom, lp.pack, lp.qty, {showQuarterLines:true, color:ITEM_COLORS[i]})}
       </div>`;
     }
   });
   html += `<div class="legend">
-    <span><span class="swatch" style="background:#e08a2e"></span>part (primary orientation)</span>
-    <span><span class="swatch" style="background:#4caf7d"></span>part (leftover space, best-fit orientation)</span>
+    ${list.map((it,i)=>`<span><span class="swatch" style="background:${ITEM_COLORS[i]}"></span>${itemLetter(i)} — ${it.x} × ${it.y}mm</span>`).join('')}
+    <span><span class="swatch" style="background:#7d8b96;opacity:.5"></span>lighter shade = leftover space, best-fit orientation</span>
     <span><span class="swatch" style="background:transparent;border:1.5px solid #3a8fd6"></span>sheet / field edge</span>
     <span><span class="swatch" style="background:transparent;border:1px dashed #7d8b96"></span>quarter-sheet line (610mm)</span>
     <span><span class="swatch" style="background:transparent;border:1px dashed #7d8b96"></span>offset boundary (10mm T/L/R, ${offsetBottom}mm B)</span>
